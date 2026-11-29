@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SiteFooter from "@/components/SiteFooter";
-import { CONTACT_EMAIL } from "@/lib/contact";
+import { CONTACT_HREF, CONTACT_LABEL } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Refunds",
@@ -66,7 +66,7 @@ export default function RefundsPage() {
           <h2>How to ask</h2>
           <p>
             Reply to your receipt email from Dodo Payments, or write to{" "}
-            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> from the address you paid with.
+            <a href={CONTACT_HREF}>{CONTACT_LABEL}</a> from the address you paid with.
             Refunds go back to the original payment method through Dodo Payments, usually
             within 5–10 business days depending on your bank.
           </p>

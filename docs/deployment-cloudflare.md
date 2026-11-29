@@ -55,6 +55,7 @@ visitors still see the orbital picture while the Render instance is waking.
     | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | your Supabase publishable key |
     | `NEXT_PUBLIC_SITE_URL` | the site's public address, e.g. `https://astra-ssa.pages.dev` |
     | `NEXT_PUBLIC_CF_ANALYTICS_TOKEN` | optional; see [Visitor analytics](#visitor-analytics-optional) |
+    | `NEXT_PUBLIC_CONTACT_EMAIL` | the public contact address for the footer and legal pages; unset, they link to GitHub issues |
 
 4. **Runtime variables for the proxy** (same page; these are read by the
    function on each request):

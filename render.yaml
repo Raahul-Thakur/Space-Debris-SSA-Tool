@@ -58,6 +58,9 @@ services:
         sync: false
       - key: SDEBRIS_BILLING_LIFETIME_PRODUCT_ID
         sync: false
+      # Contact address CelesTrak asks automated clients to send. Optional.
+      - key: SDEBRIS_CONTACT_EMAIL
+        sync: false
       # Where checkout returns the buyer. Defaults to the first CORS origin.
       - key: SDEBRIS_SITE_URL
         sync: false

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import SiteFooter from "@/components/SiteFooter";
 import { analyticsEnabled } from "@/lib/analytics";
-import { CONTACT_EMAIL } from "@/lib/contact";
+import { CONTACT_HREF, CONTACT_LABEL } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Privacy",
@@ -156,7 +156,7 @@ export default function PrivacyPage() {
             is not shared, and it is not used for anything else.
           </p>
           <p>
-            To be removed, email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> and
+            To be removed, email <a href={CONTACT_HREF}>{CONTACT_LABEL}</a> and
             the entry is deleted.
           </p>
         </section>
@@ -379,7 +379,7 @@ export default function PrivacyPage() {
         <section id="deletion">
           <h2>Deleting your account</h2>
           <p>
-            Email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> from the address you signed up
+            Email <a href={CONTACT_HREF}>{CONTACT_LABEL}</a> from the address you signed up
             with and the account will be deleted along with the screening runs, watch-list
             entries and command history attached to it. You can also ask for a copy of
             what is held, or for a correction to it.

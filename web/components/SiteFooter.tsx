@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CONTACT_EMAIL } from "@/lib/contact";
+import { CONTACT_HREF, CONTACT_LABEL } from "@/lib/contact";
 
 /**
  * The footer every page ends with: who to contact, where everything else
@@ -15,7 +15,7 @@ export default function SiteFooter({ className }: { className?: string }) {
       <div className="site-footer-contact">
         <p className="eyebrow">CONTACT</p>
         <p>Questions, feedback or a bug to report? Write to</p>
-        <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+        <a href={CONTACT_HREF}>{CONTACT_LABEL}</a>
       </div>
       <nav className="site-footer-links" aria-label="Site">
         <Link href="/">Console</Link>

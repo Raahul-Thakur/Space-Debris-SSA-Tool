@@ -30,6 +30,7 @@ Revises: 8f2d4e1a6b07
 Create Date: 2026-10-03 20:15:00.000000
 """
 
+import os
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -45,8 +46,10 @@ depends_on: str | Sequence[str] | None = None
 #: single shared dataset, so self-service analyst has to wait for tenancy.
 DEFAULT_ROLE = 'viewer'
 
-#: The platform owner.
-OWNER_EMAIL = 'raahul.thakurr01@gmail.com'
+#: The platform owner, granted admin on a fresh database. Read from the
+#: environment so the address is not published with the code; when unset, no
+#: owner row is written and admin is granted by hand (see deployment docs).
+OWNER_EMAIL = os.getenv('SDEBRIS_OWNER_EMAIL', '').strip()
 
 #: Supabase's auth service connects as this role and is what executes the hook.
 AUTH_ADMIN = 'supabase_auth_admin'
@@ -92,8 +95,8 @@ def upgrade() -> None:
                     'Raise to analyst once the ontology is per-tenant.'
                 ),
             },
-            {'email': OWNER_EMAIL, 'role': 'admin', 'note': 'Platform owner.'},
-        ],
+        ]
+        + ([{'email': OWNER_EMAIL, 'role': 'admin', 'note': 'Platform owner.'}] if OWNER_EMAIL else []),
     )
 
     if not _is_postgres():

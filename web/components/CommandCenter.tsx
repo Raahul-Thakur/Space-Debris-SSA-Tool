@@ -16,7 +16,7 @@ import SiteFooter from "@/components/SiteFooter";
 import ThemeToggle from "@/components/ThemeToggle";
 import { api, isQuotaError, publicApi, streamSse } from "@/lib/api";
 import { getSupabase, initializeAuth, signOut } from "@/lib/auth";
-import { CONTACT_EMAIL } from "@/lib/contact";
+import { CONTACT_HREF, CONTACT_LABEL } from "@/lib/contact";
 import { consumeReturnTo } from "@/lib/returnTo";
 import {
   getSeenEventsServerSnapshot,
@@ -831,7 +831,7 @@ export default function CommandCenter() {
 
         <p className="rail-contact">
           <span>CONTACT</span>
-          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+          <a href={CONTACT_HREF}>{CONTACT_LABEL}</a>
         </p>
       </aside>
 

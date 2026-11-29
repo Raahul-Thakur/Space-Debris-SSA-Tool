@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SiteFooter from "@/components/SiteFooter";
-import { CONTACT_EMAIL } from "@/lib/contact";
+import { CONTACT_HREF, CONTACT_LABEL } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Terms",
@@ -227,7 +227,7 @@ export default function TermsPage() {
             keep any protections the law of your own country gives you.
           </p>
           <p>
-            Questions or complaints go to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+            Questions or complaints go to <a href={CONTACT_HREF}>{CONTACT_LABEL}</a>.
           </p>
         </section>
 
