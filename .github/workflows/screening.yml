@@ -107,6 +107,16 @@ jobs:
               sys.exit(1)
           PY
 
+      - name: Refresh the watched objects' element sets
+        # The hosted API often cannot reach CelesTrak and screens from what
+        # is saved here, so every watched object -- the platform's list and
+        # every account's -- gets a current element set each run. A failure
+        # here must not stop the screening below.
+        continue-on-error: true
+        env:
+          SDEBRIS_DATABASE_URL: ${{ secrets.SDEBRIS_DATABASE_URL }}
+        run: sdebris refresh-watched
+
       - name: Screen each target and persist
         env:
           SDEBRIS_DATABASE_URL: ${{ secrets.SDEBRIS_DATABASE_URL }}

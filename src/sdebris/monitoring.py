@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from sdebris.config import load_config
 from sdebris.ingest.celestrak import CelesTrakClient
 from sdebris.models import SpaceObject
-from sdebris.ontology.orm import MonitoredObjectRecord
+from sdebris.ontology.orm import MonitoredObjectRecord, SpaceObjectRecord
 from sdebris.ontology.schemas import ElementSetCreate, SpaceObjectCreate
 from sdebris.ontology.service import OntologyService
 
@@ -132,4 +132,80 @@ def seed_well_known_objects(
         "updated": updated,
         "objects": objects,
         "errors": errors,
+    }
+
+
+#: Most objects one refresh asks CelesTrak for. Users can add objects to their
+#: own watch lists, so the set is unbounded in principle; each object is one
+#: request, and CelesTrak blocks clients that ask too much.
+MAX_WATCHED_REFRESH = 200
+
+
+def refresh_watched_element_sets(
+    session: Session,
+    client: CelesTrakClient | None = None,
+    *,
+    max_workers: int = 4,
+    limit: int = MAX_WATCHED_REFRESH,
+) -> dict[str, Any]:
+    """Save current elements for every object anyone actively watches.
+
+    The set is read from the database each time, so it follows the watch
+    lists: the platform's and every account's. Screenings fall back to these
+    saved element sets when the hosted API cannot reach CelesTrak; without a
+    refresh a watched object's copy was only as new as the day it was added.
+    """
+    norad_ids = sorted(
+        set(
+            session.scalars(
+                select(SpaceObjectRecord.norad_id)
+                .join(
+                    MonitoredObjectRecord,
+                    MonitoredObjectRecord.space_object_id == SpaceObjectRecord.id,
+                )
+                .where(MonitoredObjectRecord.active.is_(True))
+            )
+        )
+    )
+    skipped = norad_ids[limit:]
+    norad_ids = norad_ids[:limit]
+    if client is None:
+        client = CelesTrakClient(base_url=load_config().ingestion.base_url)
+
+    def fetch(norad_id: str) -> SpaceObject:
+        objects = client.fetch_catnr(norad_id)
+        if not objects:
+            raise ValueError("no GP elements returned")
+        return objects[0]
+
+    fetched: dict[str, SpaceObject] = {}
+    errors: dict[str, str] = {}
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {pool.submit(fetch, norad_id): norad_id for norad_id in norad_ids}
+        for future in as_completed(futures):
+            norad_id = futures[future]
+            try:
+                fetched[norad_id] = future.result()
+            except Exception as exc:  # noqa: BLE001
+                # One object failing must not cost the others their refresh.
+                errors[norad_id] = f"{type(exc).__name__}: {exc}"
+
+    service = OntologyService(session, auto_commit=False)
+    for norad_id in sorted(fetched):
+        obj = fetched[norad_id]
+        service.add_element_set(
+            norad_id,
+            ElementSetCreate(
+                line1=obj.line1,
+                line2=obj.line2,
+                source=f"catnr:{norad_id}",
+                parser_version="sdebris-tle-v1",
+            ),
+        )
+    session.commit()
+    return {
+        "watched": len(norad_ids) + len(skipped),
+        "refreshed": sorted(fetched),
+        "failed": errors,
+        "skipped_over_limit": skipped,
     }

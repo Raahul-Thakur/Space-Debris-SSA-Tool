@@ -87,6 +87,34 @@ def ontology_init(database_url: str | None, config_path: str | None) -> None:
     database.engine.dispose()
 
 
+@cli.command(
+    "refresh-watched",
+    help="Save current element sets for every actively watched object.",
+)
+@click.option("--database-url", default=None, help="Override the configured database URL.")
+@click.option("--config", "config_path", type=click.Path(exists=True), default=None)
+def refresh_watched(database_url: str | None, config_path: str | None) -> None:
+    from sdebris.monitoring import refresh_watched_element_sets
+
+    config = load_config(config_path)
+    database = Database(_database_url(database_url, config))
+    database.initialize()
+    with database.session_factory() as session:
+        summary = refresh_watched_element_sets(session)
+    database.engine.dispose()
+    console.print(
+        f"Watched objects: {summary['watched']} · "
+        f"[green]{len(summary['refreshed'])}[/green] refreshed · "
+        f"[red]{len(summary['failed'])}[/red] failed"
+    )
+    for norad_id, reason in sorted(summary["failed"].items()):
+        console.print(f"  NORAD {norad_id}: {reason}")
+    if summary["skipped_over_limit"]:
+        console.print(f"  {len(summary['skipped_over_limit'])} over the per-run limit, skipped")
+    if summary["watched"] and not summary["refreshed"]:
+        raise click.ClickException("no watched object could be refreshed")
+
+
 @cli.command(help="Screen the catalog against a target NORAD id.")
 @click.option("--norad", required=True, help="Target NORAD catalog id (e.g. 25544).")
 @click.option("--group", default=None, help="CelesTrak group to screen against.")
