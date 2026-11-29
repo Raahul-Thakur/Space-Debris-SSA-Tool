@@ -109,3 +109,19 @@ it("drops the local token even when the server call fails", async () => {
   // acting as the user.
   expect(api.getAccessToken()).toBeNull();
 });
+
+it("reads the role from the access token, where the hook puts it", async () => {
+  // The access-token hook stamps the role into the JWT only; the user record
+  // returned alongside it carries none. Reading the user record showed every
+  // admin as "viewer" and locked them out of /admin.
+  const claims = btoa(JSON.stringify({ app_metadata: { role: "admin" } }))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  auth.getSession.mockResolvedValueOnce({
+    data: {
+      session: { access_token: `h.${claims}.s`, user: { app_metadata: {} } },
+    },
+    error: null,
+  } as never);
+  const { initializeAuth } = await import("@/lib/auth");
+  expect((await initializeAuth()).role).toBe("admin");
+});

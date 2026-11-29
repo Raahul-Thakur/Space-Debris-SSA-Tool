@@ -105,7 +105,10 @@ export async function initializeAuth(): Promise<AuthState> {
     return {
       session: data.session,
       development: false,
-      role: String(data.session?.user?.app_metadata?.role ?? "viewer"),
+      // The role lives only in the token: the access-token hook stamps it as
+      // the JWT is minted and never writes it back to the user record, so
+      // `session.user.app_metadata.role` is always empty and read "viewer".
+      role: data.session ? roleFromToken(data.session.access_token) : "viewer",
     };
   }
   const response = await fetch(`${API_BASE}/auth/development-token`, { method: "POST" });
