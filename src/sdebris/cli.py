@@ -165,7 +165,7 @@ def screen(
             console.status("Versioning inputs and persisting the ontology run..."),
             database.session_factory() as session,
         ):
-            summary = persist_screening_result(session, result, objects, config)
+            summary = persist_screening_result(session, result, objects, config, group=group)
         database.engine.dispose()
         console.print(
             f"Ontology run: [cyan]{summary.screening_run_id}[/cyan] · "

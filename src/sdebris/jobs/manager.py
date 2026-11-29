@@ -17,7 +17,9 @@ from sqlalchemy.orm import sessionmaker
 
 from sdebris.config import load_config
 from sdebris.ingest import refresh_catalog
+from sdebris.models import SpaceObject
 from sdebris.ontology.bridge import persist_screening_result
+from sdebris.ontology.catalog_fallback import group_from_database, object_from_database
 from sdebris.ontology.enums import JobStatus
 from sdebris.ontology.orm import (
     CommandExecutionRecord,
@@ -268,6 +270,40 @@ class ScreeningJobManager:
             self._append_event(session, job, stage, progress, message, payload)
             session.commit()
 
+    def _fill_from_database(
+        self,
+        group: str,
+        norad_id: str,
+        config: Any,
+        catalog: list[SpaceObject],
+        target: SpaceObject | None,
+    ) -> tuple[list[SpaceObject], SpaceObject | None, dict[str, Any] | None]:
+        """Supply the group or the target from saved element sets.
+
+        Returns the catalog and target, each unchanged when it was already
+        present, and a note of what came from the database (None if nothing
+        did), which the result carries so it is not mistaken for live data.
+        """
+        used: dict[str, Any] = {}
+        with self.session_factory() as session:
+            if not catalog:
+                saved, saved_at = group_from_database(
+                    session, group, config.ingestion.default_group
+                )
+                if saved:
+                    catalog = saved
+                    used["group"] = group
+                    used["group_saved_at"] = saved_at.isoformat() if saved_at else None
+            if target is None:
+                target = next((o for o in catalog if o.norad_id == str(norad_id)), None)
+                if target is None:
+                    target = object_from_database(session, norad_id)
+                if target is not None:
+                    used["target_epoch"] = target.epoch.isoformat()
+        if used:
+            logger.warning("CelesTrak unavailable; screening from saved element sets: %s", used)
+        return catalog, target, used or None
+
     def _run(self, job_id: str) -> None:
         cache = None
         try:
@@ -308,8 +344,23 @@ class ScreeningJobManager:
             # instance had ever cached, so one screening of a large group made
             # every later screening that large too. Falls back to the whole
             # cache only when the group was never fetched (offline use).
-            catalog = cache.all(source=request.group) or cache.all()
+            group = request.group or config.ingestion.default_group
+            catalog = cache.all(source=group)
             target = cache.get(request.norad_id)
+            if target is not None and "sample" in cache.sources([target.norad_id]):
+                target = None  # the bundled sample is a last resort, below the database
+            database_used: dict[str, Any] | None = None
+            if not catalog or target is None:
+                # CelesTrak was unreachable for part of this request (the
+                # hosted API's shared addresses are throttled at times). The
+                # scheduled screening saves what it screens, so use that.
+                catalog, target, database_used = self._fill_from_database(
+                    group, request.norad_id, config, catalog, target
+                )
+            if not catalog:
+                catalog = cache.all()
+            if target is None:
+                target = cache.get(request.norad_id)
             self._ensure_time(deadline)
             if target is None:
                 raise ScreeningRequestError(
@@ -347,7 +398,9 @@ class ScreeningJobManager:
             if request.persist_ontology:
                 self._progress(job_id, "ontology", 0.88, "Persisting ontology results")
                 with self.session_factory() as session:
-                    summary = persist_screening_result(session, result, catalog, config)
+                    summary = persist_screening_result(
+                        session, result, catalog, config, group=group
+                    )
                 self._ensure_time(deadline)
 
             result_payload = result.metadata()
@@ -355,6 +408,8 @@ class ScreeningJobManager:
             freshness = report.as_dict() if report else {"live": None}
             if "sample" in cache.sources([item.norad_id for item in catalog]):
                 freshness = {**freshness, "used_sample": True, "live": False}
+            if database_used:
+                freshness = {**freshness, "live": False, "database": database_used}
             # Read by the console and the API: whether this run's inputs were
             # fresh from CelesTrak, a cached copy, or bundled sample data.
             result_payload["data_freshness"] = freshness

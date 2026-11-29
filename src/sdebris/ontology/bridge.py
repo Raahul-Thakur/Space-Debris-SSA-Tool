@@ -36,8 +36,14 @@ def persist_screening_result(
     result: ScreeningResult,
     catalog: list[SpaceObject],
     config: Config,
+    group: str | None = None,
 ) -> PersistenceSummary:
-    """Persist a completed screening result with input versions and lineage."""
+    """Persist a completed screening result with input versions and lineage.
+
+    ``group`` is the CelesTrak group the catalog came from. It is saved with
+    the run so the API can rebuild that group from the database when
+    CelesTrak cannot be reached (see ``ontology.catalog_fallback``).
+    """
     # A catalog can contain thousands of objects. Flush records as they are
     # created, but commit the complete run atomically only once at the end.
     service = OntologyService(session, auto_commit=False)
@@ -69,7 +75,10 @@ def persist_screening_result(
         ScreeningRunCreate(
             propagator="SGP4",
             propagator_version=version("sgp4"),
-            configuration=config.model_dump(mode="json"),
+            configuration={
+                **config.model_dump(mode="json"),
+                "catalog_group": group or config.ingestion.default_group,
+            },
             input_versions=input_versions,
         )
     )
