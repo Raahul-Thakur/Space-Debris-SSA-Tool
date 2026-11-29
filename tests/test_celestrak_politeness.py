@@ -72,7 +72,22 @@ def test_requests_identify_the_operator(tmp_path, monkeypatch) -> None:
     refresh_catalog(_config(tmp_path), group="stations").close()
     agent = calls[0]["headers"]["User-Agent"]
     assert agent == USER_AGENT
-    assert "@" in agent and "github.com" in agent
+    assert "github.com" in agent
+
+
+def test_the_contact_address_comes_from_the_environment(monkeypatch) -> None:
+    # Not written in the code, so the operator's address is not published
+    # with it; CelesTrak still gets one when the deployment sets it.
+    import importlib
+
+    from sdebris.ingest import celestrak
+
+    monkeypatch.setenv("SDEBRIS_CONTACT_EMAIL", "ops@example.org")
+    try:
+        assert importlib.reload(celestrak).USER_AGENT.endswith("; ops@example.org)")
+    finally:
+        monkeypatch.delenv("SDEBRIS_CONTACT_EMAIL")
+        assert "@" not in importlib.reload(celestrak).USER_AGENT
 
 
 def test_a_run_on_sample_data_is_marked_as_not_live(tmp_path, monkeypatch) -> None:
@@ -84,3 +99,17 @@ def test_a_run_on_sample_data_is_marked_as_not_live(tmp_path, monkeypatch) -> No
     assert report.live is False
     assert report.failed == ["stations", "catnr:25544"]
     cache.close()
+
+
+def test_a_missing_sample_file_is_not_reported_as_used(tmp_path, monkeypatch) -> None:
+    # The server image ships without data/, so the sample cannot stand in.
+    # Saying it did made a database-backed result read as "sample data".
+    _counting(monkeypatch, fail=True)
+    monkeypatch.setattr("sdebris.config.REPO_ROOT", tmp_path)
+    cache = refresh_catalog(_config(tmp_path), group="stations", extra_norad_ids=["25544"])
+    try:
+        assert cache.refresh_report.failed == ["stations", "catnr:25544"]
+        assert cache.refresh_report.used_sample is False
+        assert cache.count() == 0
+    finally:
+        cache.close()

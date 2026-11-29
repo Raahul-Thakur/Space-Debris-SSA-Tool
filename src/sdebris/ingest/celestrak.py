@@ -8,6 +8,7 @@ CelesTrak serves General Perturbations (GP) element sets at
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -23,9 +24,14 @@ logger = logging.getLogger("sdebris.ingest")
 
 #: CelesTrak asks automated clients to identify themselves with a way to
 #: reach the operator, and blocks addresses that fetch too often without one.
+#: The address comes from SDEBRIS_CONTACT_EMAIL, so it is not published with
+#: the code; without it the project page is the way to reach the operator.
+_CONTACT = os.getenv("SDEBRIS_CONTACT_EMAIL", "").strip()
 USER_AGENT = (
     f"Astra-SSA/{__version__} "
-    "(+https://github.com/Raahul-Thakur/Space-Debris-SSA-Tool; raahul.thakurr01@gmail.com)"
+    "(+https://github.com/Raahul-Thakur/Space-Debris-SSA-Tool"
+    + (f"; {_CONTACT}" if _CONTACT else "")
+    + ")"
 )
 
 
@@ -144,8 +150,10 @@ def refresh_catalog(
         norad_id for norad_id in (extra_norad_ids or []) if cache.get(norad_id) is None
     ]
     if cache.count() == 0 or (errors and missing_explicit):
-        _seed_from_sample(cache)
-        report.used_sample = True
+        # Only claim the sample when it supplied something: the file is not
+        # shipped in the server image, and a result once said "sample" for
+        # data that had come from the database.
+        report.used_sample = _seed_from_sample(cache) > 0
     if errors:
         logger.warning(
             "%d CelesTrak request(s) failed (%s); using cached%s data",
@@ -162,14 +170,18 @@ def refresh_catalog(
     return cache
 
 
-def _seed_from_sample(cache: TLECache) -> None:
-    """Populate an empty cache from the bundled sample TLE file (offline mode)."""
+def _seed_from_sample(cache: TLECache) -> int:
+    """Populate the cache from the bundled sample TLE file (offline mode).
+
+    Returns how many objects it wrote; 0 when the file is absent.
+    """
     from sdebris.config import REPO_ROOT
 
     sample = REPO_ROOT / "data" / "tle" / "sample.tle"
     if sample.exists():
         objects = parse_tle_text(sample.read_text(encoding="utf-8"))
-        cache.upsert(objects, source="sample")
+        return cache.upsert(objects, source="sample")
+    return 0
 
 
 def load_tle_file(path: str | Path) -> list[SpaceObject]:
