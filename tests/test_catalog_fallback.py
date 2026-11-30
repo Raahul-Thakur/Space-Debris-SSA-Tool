@@ -43,7 +43,12 @@ def _database(tmp_path) -> Database:
     return database
 
 
-def _save_run(database: Database, catalog: list[SpaceObject], group: str | None) -> None:
+def _save_run(
+    database: Database,
+    catalog: list[SpaceObject],
+    group: str | None,
+    ran_at: datetime | None = None,
+) -> None:
     now = datetime(2026, 1, 1, tzinfo=timezone.utc)
     result = ScreeningResult(
         target_norad=catalog[0].norad_id,
@@ -58,7 +63,12 @@ def _save_run(database: Database, catalog: list[SpaceObject], group: str | None)
         events=[],
     )
     with database.session_factory() as session:
-        persist_screening_result(session, result, catalog, load_config(), group=group)
+        summary = persist_screening_result(session, result, catalog, load_config(), group=group)
+        # The fixtures' elements are from January 2024; date the run with
+        # them, as a real run is dated within days of what it fetched.
+        run = session.get(ScreeningRunRecord, summary.screening_run_id)
+        run.started_at = ran_at or datetime(2024, 1, 2, tzinfo=timezone.utc)
+        session.commit()
 
 
 def test_a_saved_run_records_its_group_and_can_be_read_back(tmp_path) -> None:
@@ -131,4 +141,33 @@ def test_a_screening_runs_from_the_database_when_celestrak_fails(tmp_path, monke
     assert freshness["live"] is False
     assert freshness["database"]["group"] == "iridium-33-debris"
     assert freshness["database"]["target_epoch"].startswith("2024-01-01")
+    database.engine.dispose()
+
+
+def test_a_run_built_on_old_data_is_skipped(tmp_path) -> None:
+    # When CelesTrak was down the scheduled job once saved a run on the
+    # bundled 2024 sample; it must not be served as the current group, even
+    # though it is the newest run.
+    database = _database(tmp_path)
+    _save_run(database, [ISS, DEBRIS], group="iridium-33-debris")
+    _save_run(
+        database,
+        [ISS],
+        group="iridium-33-debris",
+        ran_at=datetime(2026, 11, 30, tzinfo=timezone.utc),
+    )
+    with database.session_factory() as session:
+        objects, _ = group_from_database(session, "iridium-33-debris", "iridium-33-debris")
+    assert [o.norad_id for o in objects] == ["25544", "33772"]
+    database.engine.dispose()
+
+
+def test_only_old_data_means_no_group(tmp_path) -> None:
+    database = _database(tmp_path)
+    _save_run(
+        database, [ISS], group="stations", ran_at=datetime(2026, 11, 30, tzinfo=timezone.utc)
+    )
+    with database.session_factory() as session:
+        objects, saved_at = group_from_database(session, "stations", "iridium-33-debris")
+    assert objects == [] and saved_at is None
     database.engine.dispose()

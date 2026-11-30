@@ -105,13 +105,14 @@ def refresh_watched(database_url: str | None, config_path: str | None) -> None:
     console.print(
         f"Watched objects: {summary['watched']} · "
         f"[green]{len(summary['refreshed'])}[/green] refreshed · "
+        f"{len(summary['up_to_date'])} already current · "
         f"[red]{len(summary['failed'])}[/red] failed"
     )
     for norad_id, reason in sorted(summary["failed"].items()):
         console.print(f"  NORAD {norad_id}: {reason}")
     if summary["skipped_over_limit"]:
         console.print(f"  {len(summary['skipped_over_limit'])} over the per-run limit, skipped")
-    if summary["watched"] and not summary["refreshed"]:
+    if summary["failed"] and not summary["refreshed"]:
         raise click.ClickException("no watched object could be refreshed")
 
 
@@ -171,6 +172,14 @@ def screen(
         console.print(f"[bold yellow]Warning:[/bold yellow] {note}")
         if os.getenv("GITHUB_ACTIONS"):
             print(f"::warning::{note}")
+        if data["used_sample"] and (persist_ontology or alert):
+            # The sample is from 2024. Saved, it became the newest run of the
+            # group: the public picture and the API's CelesTrak fallback then
+            # screened against it as though it were current.
+            raise click.ClickException(
+                "refusing to save or alert on bundled sample data; "
+                "nothing was written. Retry when CelesTrak is reachable."
+            )
 
     start_dt = datetime.fromisoformat(start) if start else None
     with console.status(f"Screening {len(objects)} objects against {target.name}..."):

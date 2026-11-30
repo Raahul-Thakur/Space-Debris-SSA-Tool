@@ -295,9 +295,17 @@ class ScreeningJobManager:
                     used["group"] = group
                     used["group_saved_at"] = saved_at.isoformat() if saved_at else None
             if target is None:
-                target = next((o for o in catalog if o.norad_id == str(norad_id)), None)
-                if target is None:
-                    target = object_from_database(session, norad_id)
+                # The newest copy wins: the group's run and the target's own
+                # saved history (refreshed for watched objects) can differ.
+                candidates = [
+                    o
+                    for o in (
+                        next((o for o in catalog if o.norad_id == str(norad_id)), None),
+                        object_from_database(session, norad_id),
+                    )
+                    if o is not None
+                ]
+                target = max(candidates, key=lambda o: o.epoch) if candidates else None
                 if target is not None:
                     used["target_epoch"] = target.epoch.isoformat()
         if used:

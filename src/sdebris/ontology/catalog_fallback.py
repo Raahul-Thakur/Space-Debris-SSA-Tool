@@ -11,11 +11,15 @@ that group: its ``input_versions`` name the exact element set used for each
 object. Runs saved before the group was recorded carry no
 ``catalog_group``; they were all screenings of the default group, so they
 count as that.
+
+A run whose newest input is far older than the run itself was built on old
+data -- in practice the bundled 2024 sample, saved once when CelesTrak was
+down -- and is skipped rather than served as the group.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -28,6 +32,10 @@ from sdebris.ontology.orm import ElementSetRecord, ScreeningRunRecord, SpaceObje
 #: scheduled screening saves a few runs every three hours, so this reaches
 #: back well over a day.
 RUNS_TO_SEARCH = 50
+#: A run is skipped when even its newest element set is older than this at
+#: the time it ran. Freshly fetched debris elements are hours to a few days
+#: old; the bundled sample is years old.
+MAX_INPUT_AGE = timedelta(days=7)
 
 
 def _to_object(element: ElementSetRecord, name: str) -> SpaceObject:
@@ -62,9 +70,13 @@ def group_from_database(
             select(ElementSetRecord).where(ElementSetRecord.id.in_(ids))
         ).all()
         objects = [_to_object(e, e.space_object.name) for e in elements]
-        if objects:
-            completed = run.completed_at or run.started_at
-            return sorted(objects, key=lambda o: o.norad_id), _aware(completed)
+        if not objects:
+            continue
+        ran_at = _aware(run.started_at)
+        if ran_at - max(o.epoch for o in objects) > MAX_INPUT_AGE:
+            continue  # built on old data, such as the bundled sample
+        completed = run.completed_at or run.started_at
+        return sorted(objects, key=lambda o: o.norad_id), _aware(completed)
     return [], None
 
 
