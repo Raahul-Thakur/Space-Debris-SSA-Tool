@@ -52,3 +52,7 @@ data/reports/*.json
 .claude/
 web/AGENTS.md
 web/CLAUDE.md
+
+# Private keys, such as the age key that decrypts database backups.
+# Never commit these; keep them in a password manager and offline.
+*.key
