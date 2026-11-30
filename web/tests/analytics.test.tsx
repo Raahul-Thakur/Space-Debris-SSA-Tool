@@ -11,7 +11,8 @@ import { addInlineScriptHashes, inlineScripts } from "../scripts/csp-hashes.mjs"
  * one thing while the build does the other.
  */
 
-const HEADERS = readFileSync(resolve(__dirname, "../public/_headers"), "utf8");
+// Line endings normalised: a Windows checkout has CRLF, which no host sees.
+const HEADERS = readFileSync(resolve(__dirname, "../public/_headers"), "utf8").replace(/\r\n/g, "\n");
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -40,7 +41,7 @@ it("is off unless a token is set", async () => {
 });
 
 it("lets the beacon load and report under the CSP, and does not hash it", () => {
-  const policy = HEADERS.match(/Content-Security-Policy-Report-Only: (.+)/)![1];
+  const policy = HEADERS.match(/Content-Security-Policy: (.+)/)![1];
   expect(policy).toMatch(/script-src [^;]*https:\/\/static\.cloudflareinsights\.com/);
   expect(policy).toMatch(/connect-src [^;]*https:\/\/cloudflareinsights\.com/);
 

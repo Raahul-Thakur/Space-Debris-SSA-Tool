@@ -18,7 +18,8 @@ import {
  * both enforced. So each is pinned here, against the real _headers file.
  */
 
-const HEADERS = readFileSync(resolve(__dirname, "../public/_headers"), "utf8");
+// Line endings normalised: a Windows checkout has CRLF, which no host sees.
+const HEADERS = readFileSync(resolve(__dirname, "../public/_headers"), "utf8").replace(/\r\n/g, "\n");
 const page = (scripts: string[]) =>
   `<html><head><script src="/_next/a.js" async=""></script>${scripts
     .map((body) => `<script>${body}</script>`)
@@ -49,11 +50,11 @@ it("writes one rule per page that replaces the general policy", () => {
   const docsRule = out.slice(out.indexOf("\n/docs\n"));
   // Detached first: Pages joins repeated headers with a comma, and the
   // browser would then enforce both policies.
-  expect(docsRule).toMatch(/^\n\/docs\n\s+! Content-Security-Policy-Report-Only\n\s+Content-Security-Policy-Report-Only: /);
+  expect(docsRule).toMatch(/^\n\/docs\n\s+! Content-Security-Policy\n\s+Content-Security-Policy: /);
   expect(docsRule.split("\n")[3]).toContain(hash("docs()"));
   expect(docsRule.split("\n")[3]).not.toContain(hash("home()"));
   // Unknown paths get 404.html, which is served under the general rule.
-  const general = out.split("\n").find((line) => line.includes("Report-Only:"))!;
+  const general = out.split("\n").find((line) => line.includes("Content-Security-Policy:"))!;
   expect(general).toContain(hash("missing()"));
   expect(out.split("\n").every((line) => line.length <= MAX_LINE)).toBe(true);
 });
@@ -61,7 +62,7 @@ it("writes one rule per page that replaces the general policy", () => {
 it("never needs 'unsafe-inline' for scripts", () => {
   // A hash in script-src makes browsers ignore 'unsafe-inline' anyway, so
   // having both would be misleading as well as pointless.
-  const policy = HEADERS.split("\n").find((line) => line.includes("Report-Only:"))!;
+  const policy = HEADERS.split("\n").find((line) => line.includes("Content-Security-Policy:"))!;
   const scriptSrc = policy.split(";").find((part) => part.trim().startsWith("script-src"))!;
   expect(scriptSrc).not.toContain("'unsafe-inline'");
 });

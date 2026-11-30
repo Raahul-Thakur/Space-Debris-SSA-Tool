@@ -1,10 +1,11 @@
 # Response headers for Cloudflare Pages (ignored by other hosts).
 # https://developers.cloudflare.com/pages/configuration/headers/
 #
-# Content-Security-Policy, in report-only mode: the browser logs what it
-# would have blocked ("[Report Only]" in the console) and blocks nothing.
-# Switch to enforcing by renaming the header to Content-Security-Policy once
-# the live site shows no reports; docs/deployment-cloudflare.md says how.
+# Content-Security-Policy, enforced. It ran in report-only mode first; on
+# 30 November 2026 every page's inline scripts matched their hashes and every
+# resource the pages loaded (the globe included) came from an allowed source,
+# so it was switched on. To back out, rename the header to
+# Content-Security-Policy-Report-Only; docs/deployment-cloudflare.md says how.
 #
 # What it locks down:
 #   script-src   Only this site's own files, plus each page's inline scripts
@@ -50,7 +51,7 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://sdebris-api.onrender.com https://*.supabase.co wss://*.supabase.co https://cloudflareinsights.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://sdebris-api.onrender.com https://*.supabase.co wss://*.supabase.co https://cloudflareinsights.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 # Content-hashed by the build, so they can be kept indefinitely.
 /_next/static/*
