@@ -5,11 +5,18 @@ name: Database backup
 # ledger and every Pro grant: losing it means not knowing who has paid.
 #
 # The dump is encrypted with `age` to a public key before it leaves the
-# runner, then uploaded to Cloudflare R2 (S3-compatible, free up to 10 GB).
-# Only the matching private key, which never comes near GitHub, can read it.
-# It is never uploaded as an Actions artifact: this repository is public.
+# runner. Only the matching private key, which never comes near GitHub, can
+# read it. It is then stored in one of two places:
 #
-# Inactive until configured; see docs/backups.md.
+#   * Cloudflare R2, when the R2 settings are present (S3-compatible, free up
+#     to 10 GB, kept as long as the bucket's lifecycle rule says);
+#   * otherwise as an Actions artifact of this run, kept 90 days. The
+#     repository is public, so anyone signed in to GitHub can download the
+#     file; it is ciphertext, and without the private key it is unreadable.
+#     Nothing unencrypted is ever uploaded.
+#
+# Inactive until the database URL and the age public key are set; see
+# docs/backups.md.
 
 on:
   schedule:
@@ -43,14 +50,28 @@ jobs:
         id: configured
         run: |
           missing=""
-          for name in DATABASE_URL AGE_RECIPIENT R2_ENDPOINT R2_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+          for name in DATABASE_URL AGE_RECIPIENT; do
             if [ -z "${!name}" ]; then missing="$missing $name"; fi
           done
           if [ -n "$missing" ]; then
             echo "::notice::Backups are not configured (missing:$missing). See docs/backups.md."
             echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          # R2 only when every one of its settings is present; a partial set is
+          # a mistake worth saying out loud, not a reason to skip the backup.
+          r2_set=0
+          for name in R2_ENDPOINT R2_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            if [ -n "${!name}" ]; then r2_set=$((r2_set + 1)); fi
+          done
+          if [ "$r2_set" -eq 4 ]; then
+            echo "store=r2" >> "$GITHUB_OUTPUT"
           else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+            if [ "$r2_set" -gt 0 ]; then
+              echo "::warning::Only $r2_set of the 4 R2 settings are set; storing as an artifact instead."
+            fi
+            echo "store=artifact" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Install age
@@ -82,10 +103,22 @@ jobs:
           rm -f dump.pgc contents.txt
 
       - name: Upload to R2
-        if: steps.configured.outputs.ready == 'true'
+        if: steps.configured.outputs.ready == 'true' && steps.configured.outputs.store == 'r2'
         run: |
           set -euo pipefail
           aws s3 cp "sdebris-$STAMP.pgc.age" "s3://$R2_BUCKET/daily/sdebris-$STAMP.pgc.age" \
             --endpoint-url "$R2_ENDPOINT" --only-show-errors
           echo "uploaded daily/sdebris-$STAMP.pgc.age"
           rm -f "sdebris-$STAMP.pgc.age"
+
+      - name: Keep as an encrypted artifact
+        if: steps.configured.outputs.ready == 'true' && steps.configured.outputs.store == 'artifact'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdebris-backup-${{ env.STAMP }}
+          path: sdebris-${{ env.STAMP }}.pgc.age
+          if-no-files-found: error
+          # The longest a public repository may keep an artifact.
+          retention-days: 90
+          # Already compressed by pg_dump and then encrypted.
+          compression-level: 0
