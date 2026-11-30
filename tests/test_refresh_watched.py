@@ -7,6 +7,8 @@ added (the ISS's was seven weeks old), because nothing refreshed it.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 from sdebris.models import SpaceObject
 from sdebris.monitoring import refresh_watched_element_sets
 from sdebris.ontology import Database
@@ -24,6 +26,15 @@ def _tle(norad: str, day: str) -> tuple[str, str]:
         OLD_L1.replace("25544", norad).replace("24001.", f"{day}."),
         L2.replace("25544", norad),
     )
+
+
+#: Well after the fixtures were saved, so none of them counts as current.
+LATER = datetime.now(timezone.utc) + timedelta(days=1)
+
+
+def _refresh(session, client, **kwargs):
+    kwargs.setdefault("now", LATER)
+    return refresh_watched_element_sets(session, client, pause_sec=0, **kwargs)
 
 
 class FakeCelesTrak:
@@ -71,7 +82,7 @@ def test_every_actively_watched_object_is_refreshed(tmp_path) -> None:
     database = _database(tmp_path)
     client = FakeCelesTrak()
     with database.session_factory() as session:
-        summary = refresh_watched_element_sets(session, client)
+        summary = _refresh(session, client)
         iss = object_from_database(session, "25544")
         dropped = object_from_database(session, "39084")
     assert sorted(client.asked) == ["20580", "25544", "48274"]
@@ -84,7 +95,7 @@ def test_every_actively_watched_object_is_refreshed(tmp_path) -> None:
 def test_one_object_failing_does_not_stop_the_others(tmp_path) -> None:
     database = _database(tmp_path)
     with database.session_factory() as session:
-        summary = refresh_watched_element_sets(session, FakeCelesTrak(failing={"48274"}))
+        summary = _refresh(session, FakeCelesTrak(failing={"48274"}))
     assert summary["refreshed"] == ["20580", "25544"]
     assert list(summary["failed"]) == ["48274"]
     database.engine.dispose()
@@ -94,8 +105,20 @@ def test_the_number_asked_for_in_one_run_is_capped(tmp_path) -> None:
     database = _database(tmp_path)
     client = FakeCelesTrak()
     with database.session_factory() as session:
-        summary = refresh_watched_element_sets(session, client, limit=2)
+        summary = _refresh(session, client, limit=2)
     assert len(client.asked) == 2
     assert summary["watched"] == 3
     assert summary["skipped_over_limit"] == ["48274"]
+    database.engine.dispose()
+
+
+def test_objects_saved_recently_are_not_asked_for_again(tmp_path) -> None:
+    # CelesTrak blocks clients that re-download unchanged data; everything in
+    # the fixture was saved moments ago.
+    database = _database(tmp_path)
+    client = FakeCelesTrak()
+    with database.session_factory() as session:
+        summary = _refresh(session, client, now=datetime.now(timezone.utc))
+    assert client.asked == []
+    assert summary["up_to_date"] == ["20580", "25544", "48274"]
     database.engine.dispose()

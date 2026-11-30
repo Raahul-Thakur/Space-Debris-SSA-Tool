@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
+from time import sleep
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from sdebris.config import load_config
 from sdebris.ingest.celestrak import CelesTrakClient
 from sdebris.models import SpaceObject
-from sdebris.ontology.orm import MonitoredObjectRecord, SpaceObjectRecord
+from sdebris.ontology.orm import ElementSetRecord, MonitoredObjectRecord, SpaceObjectRecord
 from sdebris.ontology.schemas import ElementSetCreate, SpaceObjectCreate
 from sdebris.ontology.service import OntologyService
 
@@ -139,14 +141,21 @@ def seed_well_known_objects(
 #: own watch lists, so the set is unbounded in principle; each object is one
 #: request, and CelesTrak blocks clients that ask too much.
 MAX_WATCHED_REFRESH = 200
+#: An object saved this recently is not asked for again. CelesTrak publishes
+#: new elements about every two hours and blocks clients that re-download
+#: unchanged data; the scheduled run comes every six hours.
+REFRESH_AFTER = timedelta(hours=12)
+#: Pause between requests: one at a time, never a burst.
+REQUEST_PAUSE_SEC = 1.0
 
 
 def refresh_watched_element_sets(
     session: Session,
     client: CelesTrakClient | None = None,
     *,
-    max_workers: int = 4,
     limit: int = MAX_WATCHED_REFRESH,
+    pause_sec: float = REQUEST_PAUSE_SEC,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Save current elements for every object anyone actively watches.
 
@@ -154,41 +163,51 @@ def refresh_watched_element_sets(
     lists: the platform's and every account's. Screenings fall back to these
     saved element sets when the hosted API cannot reach CelesTrak; without a
     refresh a watched object's copy was only as new as the day it was added.
+
+    Objects saved within ``REFRESH_AFTER`` are skipped, and the rest are asked
+    for one at a time with a pause between, so a run is never a burst.
     """
-    norad_ids = sorted(
-        set(
-            session.scalars(
-                select(SpaceObjectRecord.norad_id)
-                .join(
-                    MonitoredObjectRecord,
-                    MonitoredObjectRecord.space_object_id == SpaceObjectRecord.id,
-                )
-                .where(MonitoredObjectRecord.active.is_(True))
-            )
+    moment = now or datetime.now(timezone.utc)
+    last_saved = func.max(ElementSetRecord.ingested_at)
+    rows = session.execute(
+        select(SpaceObjectRecord.norad_id, last_saved)
+        .join(
+            MonitoredObjectRecord,
+            MonitoredObjectRecord.space_object_id == SpaceObjectRecord.id,
         )
-    )
-    skipped = norad_ids[limit:]
-    norad_ids = norad_ids[:limit]
+        .outerjoin(ElementSetRecord, ElementSetRecord.space_object_id == SpaceObjectRecord.id)
+        .where(MonitoredObjectRecord.active.is_(True))
+        .group_by(SpaceObjectRecord.norad_id)
+        .order_by(SpaceObjectRecord.norad_id)
+    ).all()
+
+    def recent(saved: datetime | None) -> bool:
+        if saved is None:
+            return False
+        saved = saved if saved.tzinfo else saved.replace(tzinfo=timezone.utc)
+        return moment - saved < REFRESH_AFTER
+
+    watched = [norad_id for norad_id, _ in rows]
+    up_to_date = [norad_id for norad_id, saved in rows if recent(saved)]
+    due = [norad_id for norad_id, saved in rows if not recent(saved)]
+    skipped = due[limit:]
+    due = due[:limit]
     if client is None:
         client = CelesTrakClient(base_url=load_config().ingestion.base_url)
 
-    def fetch(norad_id: str) -> SpaceObject:
-        objects = client.fetch_catnr(norad_id)
-        if not objects:
-            raise ValueError("no GP elements returned")
-        return objects[0]
-
     fetched: dict[str, SpaceObject] = {}
     errors: dict[str, str] = {}
-    with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futures = {pool.submit(fetch, norad_id): norad_id for norad_id in norad_ids}
-        for future in as_completed(futures):
-            norad_id = futures[future]
-            try:
-                fetched[norad_id] = future.result()
-            except Exception as exc:  # noqa: BLE001
-                # One object failing must not cost the others their refresh.
-                errors[norad_id] = f"{type(exc).__name__}: {exc}"
+    for index, norad_id in enumerate(due):
+        if index and pause_sec:
+            sleep(pause_sec)
+        try:
+            objects = client.fetch_catnr(norad_id)
+            if not objects:
+                raise ValueError("no GP elements returned")
+            fetched[norad_id] = objects[0]
+        except Exception as exc:  # noqa: BLE001
+            # One object failing must not cost the others their refresh.
+            errors[norad_id] = f"{type(exc).__name__}: {exc}"
 
     service = OntologyService(session, auto_commit=False)
     for norad_id in sorted(fetched):
@@ -204,8 +223,9 @@ def refresh_watched_element_sets(
         )
     session.commit()
     return {
-        "watched": len(norad_ids) + len(skipped),
+        "watched": len(watched),
         "refreshed": sorted(fetched),
+        "up_to_date": up_to_date,
         "failed": errors,
         "skipped_over_limit": skipped,
     }
