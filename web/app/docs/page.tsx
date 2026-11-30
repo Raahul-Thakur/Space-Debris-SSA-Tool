@@ -24,13 +24,13 @@ const SECTIONS = [
 
 const COMMANDS = [
   {
-    signature: "screen <norad> [--window 72h] [--threshold 25km] [--step 60s] [--group <name>] [--cached]",
+    signature: "screen <norad> [--window 24h] [--threshold 25km] [--step 60s] [--group <name>] [--cached]",
     role: "analyst",
     async: true,
     summary:
       "Propagate one object against a debris group and record every approach inside the threshold.",
     options: [
-      ["--window", "Look-ahead span. Accepts hours (72h) or days (3d). Default 72h, max 168h."],
+      ["--window", "Look-ahead span. Accepts hours (24h) or days (1d). Default 24h; the free plan allows up to 24h, up to 168h in total."],
       ["--threshold", "Miss-distance cut-off in km or m. Default 25km."],
       ["--step", "Propagation time step in seconds or minutes. Default 60s, min 10s."],
       [
@@ -196,7 +196,7 @@ export default function DocsPage() {
               </span>
             </li>
             <li>
-              <code>screen 25544 --window 72h --threshold 25km</code>
+              <code>screen 25544 --window 24h --threshold 25km</code>
               <span>
                 Queues a background screening job. Its stages stream into the inspector on
                 the right as it runs.

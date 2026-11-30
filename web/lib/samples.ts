@@ -46,8 +46,8 @@ export const SAMPLE_QUERIES: SampleQuery[] = [
     duration: "instant"
   },
   {
-    command: "screen 25544 --window 72h --threshold 25km",
-    label: "Screen the ISS for 72 hours",
+    command: "screen 25544 --window 24h --threshold 25km",
+    label: "Screen the ISS for 24 hours",
     description:
       "Propagates NORAD 25544 against the debris catalogue and records any approach closer than 25 km. Runs as a background job with live progress.",
     category: "Screening",
@@ -64,7 +64,7 @@ export const SAMPLE_QUERIES: SampleQuery[] = [
     duration: "30s–2min"
   },
   {
-    command: "screen 25544 --window 72h --threshold 25km --cached",
+    command: "screen 25544 --window 24h --threshold 25km --cached",
     label: "Re-screen without refetching",
     description:
       "Same screening run against the catalogue already on disk. Use it when you want a repeatable result or the network is unavailable.",

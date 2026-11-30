@@ -26,7 +26,7 @@ ROLE_RANK = {
 }
 
 COMMAND_HELP = [
-    "screen 25544 --window 72h --threshold 25km",
+    "screen 25544 --window 24h --threshold 25km",
     "monitor add 20580",
     "monitor seed-known",
     "events list --tier critical",
@@ -110,7 +110,7 @@ def parse_command(raw: str, role: OperatorRole = OperatorRole.OPERATOR) -> Comma
     plan: CommandPlan
     if tokens[0] == "screen":
         if len(tokens) < 2 or not tokens[1].isdigit():
-            raise CommandParseError("usage: screen NORAD [--window 72h] [--threshold 25km]")
+            raise CommandParseError("usage: screen NORAD [--window 24h] [--threshold 25km]")
         opts = _options(
             tokens[2:], {"--window", "--threshold", "--step", "--group", "--cached"}
         )
@@ -119,7 +119,7 @@ def parse_command(raw: str, role: OperatorRole = OperatorRole.OPERATOR) -> Comma
             {
                 "norad_id": tokens[1],
                 "window_hours": _number_with_unit(
-                    str(opts.get("--window", "72h")), {"h": 1, "d": 24}, "window"
+                    str(opts.get("--window", "24h")), {"h": 1, "d": 24}, "window"
                 ),
                 "threshold_km": _number_with_unit(
                     str(opts.get("--threshold", "25km")), {"km": 1, "m": 0.001}, "threshold"

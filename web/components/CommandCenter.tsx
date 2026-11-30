@@ -49,7 +49,7 @@ const REFRESHING_KINDS = new Set<ActivityItem["kind"]>([
 ]);
 /** Collapse bursts of stream activity into one reload. */
 const REFRESH_DEBOUNCE_MS = 1_200;
-const DEFAULT_COMMAND = "screen 25544 --window 72h --threshold 25km";
+const DEFAULT_COMMAND = "screen 25544 --window 24h --threshold 25km";
 /** A command typed before signing in, restored afterwards. */
 const PENDING_COMMAND_KEY = "astra.pending-command";
 /** Verbs the allowlist grammar starts with. */
@@ -939,7 +939,7 @@ export default function CommandCenter() {
                   className="screen-object"
                   onClick={() =>
                     openPalette(
-                      `screen ${selectedObject.norad_id} --window 72h --threshold 25km`
+                      `screen ${selectedObject.norad_id} --window 24h --threshold 25km`
                     )
                   }
                 >

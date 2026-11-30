@@ -29,7 +29,7 @@ class ORMModel(BaseModel):
 class ScreeningJobCreate(BaseModel):
     norad_id: str = Field(pattern=r"^\d{1,9}$")
     group: str = Field(default="iridium-33-debris", min_length=1, max_length=128)
-    window_hours: float = Field(default=72, gt=0, le=168)
+    window_hours: float = Field(default=24, gt=0, le=168)
 
     @field_validator("group")
     @classmethod
