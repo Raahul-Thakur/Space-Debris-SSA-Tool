@@ -1,5 +1,10 @@
 # Weekly update pull requests, grouped so each ecosystem is one PR a week.
 # CI runs on every one; merge when it is green.
+#
+# Only minor and patch updates are proposed for Python and npm. Grouping
+# majors in with them meant one breaking upgrade (sentry-sdk 3, TypeScript 7,
+# ESLint 10, dramatiq 2...) failed CI and held back every safe update in the
+# same pull request. Major versions are upgraded deliberately, one at a time.
 version: 2
 updates:
   - package-ecosystem: pip
@@ -10,6 +15,10 @@ updates:
     groups:
       python:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 3
 
   - package-ecosystem: npm
@@ -20,6 +29,10 @@ updates:
     groups:
       web:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 3
 
   - package-ecosystem: github-actions
